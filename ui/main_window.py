@@ -181,6 +181,31 @@ class MainWindow(QMainWindow):
             }
         """)
         
+        # Selection buttons
+        self.select_all_btn = QPushButton("☑ Select All")
+        self.select_all_btn.clicked.connect(self.select_all_pages)
+        self.select_all_btn.setEnabled(False)
+        self.select_all_btn.setToolTip("Select all pages for export")
+        self.select_all_btn.setStyleSheet("""
+            QPushButton {
+                padding: 8px 14px;
+                font-size: 10pt;
+                min-width: 90px;
+            }
+        """)
+        
+        self.select_none_btn = QPushButton("☐ Select None")
+        self.select_none_btn.clicked.connect(self.select_no_pages)
+        self.select_none_btn.setEnabled(False)
+        self.select_none_btn.setToolTip("Deselect all pages")
+        self.select_none_btn.setStyleSheet("""
+            QPushButton {
+                padding: 8px 14px;
+                font-size: 10pt;
+                min-width: 90px;
+            }
+        """)
+        
         # PDF info label
         self.pdf_info_label = QLabel("No PDF loaded")
         self.pdf_info_label.setStyleSheet("""
@@ -197,6 +222,9 @@ class MainWindow(QMainWindow):
         toolbar_layout.addSpacing(15)
         toolbar_layout.addWidget(self.reset_btn)
         toolbar_layout.addWidget(self.reset_all_btn)
+        toolbar_layout.addSpacing(15)
+        toolbar_layout.addWidget(self.select_all_btn)
+        toolbar_layout.addWidget(self.select_none_btn)
         toolbar_layout.addStretch()
         toolbar_layout.addWidget(self.pdf_info_label)
         
@@ -281,6 +309,8 @@ class MainWindow(QMainWindow):
             self.save_btn.setEnabled(True)
             self.reset_btn.setEnabled(True)
             self.reset_all_btn.setEnabled(True)
+            self.select_all_btn.setEnabled(True)
+            self.select_none_btn.setEnabled(True)
             
             # Select first page
             if pages:
@@ -388,6 +418,16 @@ class MainWindow(QMainWindow):
                     )
             
             self.status_bar.showMessage("All crops reset", 2000)
+    
+    def select_all_pages(self):
+        """Select all pages for export"""
+        self.thumbnail_view.select_all_for_export()
+        self.status_bar.showMessage("All pages selected for export", 2000)
+    
+    def select_no_pages(self):
+        """Deselect all pages"""
+        self.thumbnail_view.select_none_for_export()
+        self.status_bar.showMessage("All pages deselected", 2000)
             
     def export_images(self):
         """Export pages as WebP images"""
@@ -419,8 +459,19 @@ class MainWindow(QMainWindow):
             # Get format extension
             format_ext = 'jpg' if settings['format'] == 'jpeg' else 'webp'
             
-            # Export each page
-            total_pages = len(self.pdf_loader.pages)
+            # Get selected pages for export
+            selected_pages = self.thumbnail_view.get_selected_pages_for_export()
+            
+            if not selected_pages:
+                QMessageBox.warning(
+                    self,
+                    "No Pages Selected",
+                    "Please select at least one page to export."
+                )
+                return
+            
+            # Export each selected page
+            total_pages = len(selected_pages)
             
             # Create progress dialog
             progress = QProgressDialog(
@@ -459,21 +510,21 @@ class MainWindow(QMainWindow):
                 }
             """)
             
-            for i in range(total_pages):
+            for idx, page_num in enumerate(selected_pages):
                 if progress.wasCanceled():
                     self.status_bar.showMessage("Export cancelled", 3000)
                     return
                     
-                page_data = self.pdf_loader.get_page(i)
-                crop_rect = self.crop_data.get(i)
+                page_data = self.pdf_loader.get_page(page_num)
+                crop_rect = self.crop_data.get(page_num)
                 
                 # Create filename
-                filename = f"{pdf_name}_{i+1:02d}.{format_ext}"
+                filename = f"{pdf_name}_{page_num+1:02d}.{format_ext}"
                 output_path = output_dir / filename
                 
                 # Update progress
-                progress.setValue(i)
-                progress.setLabelText(f"Exporting page {i+1} of {total_pages}...")
+                progress.setValue(idx)
+                progress.setLabelText(f"Exporting page {page_num+1} ({idx+1} of {total_pages})...")
                 
                 # Export
                 exporter.export_page(

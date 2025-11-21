@@ -4,10 +4,11 @@ Thumbnail grid view for fast page navigation
 
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QScrollArea, QLabel, 
-    QGridLayout, QFrame
+    QGridLayout, QFrame, QCheckBox, QHBoxLayout
 )
 from PyQt6.QtCore import Qt, pyqtSignal, QSize
-from PyQt6.QtGui import QPixmap, QPainter, QColor, QFont, QKeyEvent
+from PyQt6.QtGui import QPixmap, QPainter, QColor, QFont, QKeyEvent, QIcon
+import os
 
 
 class ThumbnailWidget(QFrame):
@@ -18,6 +19,7 @@ class ThumbnailWidget(QFrame):
         self.page_index = page_index
         self.is_selected = False
         self.is_cropped = False
+        self.is_checked = True  # Selected for export by default
         
         self.setFrameStyle(QFrame.Shape.Box | QFrame.Shadow.Raised)
         self.setLineWidth(2)
@@ -25,6 +27,47 @@ class ThumbnailWidget(QFrame):
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(5, 5, 5, 5)
+        
+        # Checkbox for export selection
+        checkbox_layout = QHBoxLayout()
+        self.checkbox = QCheckBox("Export")
+        self.checkbox.setChecked(True)
+        
+        # Get checkmark icon path
+        checkmark_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'checkmark.png')
+        
+        self.checkbox.setStyleSheet(f"""
+            QCheckBox {{
+                color: #e0e0e0;
+                font-weight: bold;
+                spacing: 5px;
+            }}
+            QCheckBox::indicator {{
+                width: 20px;
+                height: 20px;
+            }}
+            QCheckBox::indicator:unchecked {{
+                background-color: #2d2d30;
+                border: 2px solid #3f3f46;
+                border-radius: 4px;
+            }}
+            QCheckBox::indicator:checked {{
+                background-color: #0e7a0d;
+                border: 2px solid #0e7a0d;
+                border-radius: 4px;
+                image: url({checkmark_path.replace(chr(92), '/')});
+            }}
+            QCheckBox::indicator:unchecked:hover {{
+                border: 2px solid #007acc;
+            }}
+            QCheckBox::indicator:checked:hover {{
+                background-color: #0c6b0c;
+            }}
+        """)
+        self.checkbox.stateChanged.connect(self.on_checkbox_changed)
+        checkbox_layout.addWidget(self.checkbox)
+        checkbox_layout.addStretch()
+        layout.addLayout(checkbox_layout)
         
         # Thumbnail image
         self.image_label = QLabel()
@@ -68,6 +111,19 @@ class ThumbnailWidget(QFrame):
         """Update info label"""
         status = "✂️ Cropped" if self.is_cropped else ""
         self.info_label.setText(f"Page {self.page_index + 1} {status}")
+    
+    def on_checkbox_changed(self, state):
+        """Handle checkbox state change"""
+        self.is_checked = (state == Qt.CheckState.Checked.value)
+    
+    def set_checked(self, checked):
+        """Set checkbox state"""
+        self.is_checked = checked
+        self.checkbox.setChecked(checked)
+    
+    def is_export_selected(self):
+        """Check if page is selected for export"""
+        return self.is_checked
         
     def update_style(self):
         """Update visual style based on state"""
@@ -262,6 +318,20 @@ class ThumbnailView(QWidget):
             pixmap = QPixmap.fromImage(cropped_image)
             self.thumbnails[index].set_pixmap(pixmap)
             self.thumbnails[index].set_cropped(True)
+    
+    def select_all_for_export(self):
+        """Select all pages for export"""
+        for thumbnail in self.thumbnails:
+            thumbnail.set_checked(True)
+    
+    def select_none_for_export(self):
+        """Deselect all pages for export"""
+        for thumbnail in self.thumbnails:
+            thumbnail.set_checked(False)
+    
+    def get_selected_pages_for_export(self):
+        """Get list of page indices selected for export"""
+        return [thumb.page_index for thumb in self.thumbnails if thumb.is_export_selected()]
             
     def keyPressEvent(self, event: QKeyEvent):
         """Handle keyboard navigation"""
